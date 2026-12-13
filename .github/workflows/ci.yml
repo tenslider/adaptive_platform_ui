@@ -6,10 +6,17 @@ on:
   pull_request:
     branches: [ main, dev ]
 
+# Flutter 3.47.9 is the current stable and the oldest the package supports
+# (pubspec.yaml): material_ui and cupertino_ui need 3.47.
+
 jobs:
   analyze:
-    name: Analyze
+    name: Analyze (Flutter ${{ matrix.flutter }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter: ['3.47.9']
 
     steps:
       - name: Checkout code
@@ -18,7 +25,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.35.6'
+          flutter-version: ${{ matrix.flutter }}
           channel: 'stable'
           cache: true
 
@@ -29,9 +36,13 @@ jobs:
         run: flutter analyze --fatal-infos
 
   test:
-    name: Test
+    name: Test (Flutter ${{ matrix.flutter }})
     runs-on: ubuntu-latest
     needs: analyze
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter: ['3.47.9']
 
     steps:
       - name: Checkout code
@@ -40,7 +51,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.35.6'
+          flutter-version: ${{ matrix.flutter }}
           channel: 'stable'
           cache: true
 
@@ -51,15 +62,57 @@ jobs:
         run: flutter test --coverage --reporter expanded
 
       - name: Upload coverage to Codecov
+        if: matrix.flutter == '3.47.9'
         uses: codecov/codecov-action@v4
         with:
           file: ./coverage/lcov.info
           fail_ci_if_error: false
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  build-example:
+  build-example-android:
     name: Build Android Example
     runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # The runner's default JDK moved to 25, which the example's Gradle 8.14
+      # wrapper cannot run on. Pin a JDK that Gradle 8.14 supports.
+      - name: Set up Java for Gradle
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: 'stable'
+          cache: true
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      # Gradle's plugin and artifact downloads fail now and then on the
+      # runner's network; a retry turns that from a red run into a slow one.
+      - name: Build example app (Android)
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 20
+          max_attempts: 3
+          command: |
+            cd example
+            flutter pub get
+            flutter build apk --release
+
+  build-example-ios:
+    name: Build iOS Example
+    # macOS 26 ships Xcode 26.6 by default, which has the iOS 26 SDK the
+    # plugin's Liquid Glass code is built against.
+    runs-on: macos-26
     needs: test
 
     steps:
@@ -69,15 +122,15 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.35.6'
+          flutter-version: '3.47.9'
           channel: 'stable'
           cache: true
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Build example app (Android)
+      - name: Build example app (iOS simulator)
         run: |
           cd example
           flutter pub get
-          flutter build apk --release
+          flutter build ios --simulator --no-codesign

@@ -1,6 +1,6 @@
 import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ListTileDemoPage extends StatefulWidget {
   const ListTileDemoPage({super.key});
@@ -20,7 +20,10 @@ class _ListTileDemoPageState extends State<ListTileDemoPage> {
         : Theme.of(context).brightness == Brightness.dark;
 
     return AdaptiveScaffold(
-      appBar: AdaptiveAppBar(title: 'List Tile'),
+      appBar: AdaptiveAppBar(
+        title: 'List Tile',
+        scrollEdgeEffectStyle: AdaptiveScrollEdgeEffectStyle.hard,
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

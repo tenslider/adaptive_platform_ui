@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -33,6 +33,25 @@ enum AlertActionStyle {
 
   /// Disabled style for non-interactive actions
   disabled,
+}
+
+/// Closes the dialog that [route] belongs to once one of its actions has run
+/// its callback, unless the callback already did. A callback that popped with
+/// a value took the route off the navigator, so nothing is left to close. A
+/// callback that pushed a page left the dialog underneath; it is removed
+/// there without an animation, so it does not come back when the page pops.
+/// [result] is what the dialog's future completes with when this closes it.
+void dismissDialogAfterAction(
+  BuildContext context,
+  ModalRoute<Object?>? route, {
+  Object? result,
+}) {
+  final navigator = Navigator.of(context);
+  if (route == null || route.isCurrent) {
+    navigator.pop(result);
+  } else if (route.isActive) {
+    navigator.removeRoute(route, result);
+  }
 }
 
 /// A single action in an alert dialog
@@ -189,14 +208,15 @@ class _IOS26AlertDialogState extends State<IOS26AlertDialog> {
     }
 
     // Fallback to CupertinoAlertDialog
+    final dialogRoute = ModalRoute.of(context);
     return CupertinoAlertDialog(
       title: Text(widget.title),
       content: widget.message != null ? Text(widget.message!) : null,
       actions: widget.actions.map((action) {
         return CupertinoDialogAction(
           onPressed: () {
-            Navigator.of(context).pop();
             action.onPressed();
+            dismissDialogAfterAction(context, dialogRoute);
           },
           isDefaultAction: action.style == AlertActionStyle.defaultAction,
           isDestructiveAction: action.style == AlertActionStyle.destructive,
@@ -223,25 +243,18 @@ class _IOS26AlertDialogState extends State<IOS26AlertDialog> {
       if (idx != null && idx >= 0 && idx < widget.actions.length) {
         final action = widget.actions[idx];
 
-        // Dismiss the dialog with appropriate value
-        if (mounted) {
-          if (widget.input != null) {
-            // Input dialog
-            if (action.style == AlertActionStyle.cancel) {
-              // Cancel button returns null for input dialogs
-              Navigator.of(context).pop<String?>(null);
-            } else {
-              // Other buttons return the text field value
-              Navigator.of(context).pop<String?>(textFieldValue);
-            }
-          } else {
-            // Normal dialog - just close without returning a value
-            Navigator.of(context).pop();
-          }
-        }
-
-        // Then call the action
+        // The route is taken before the callback runs: a callback that pops
+        // or pushes changes what the navigator holds. The callback runs first
+        // so that it can pop the dialog with a value of its own; the dialog
+        // is closed afterwards only if the callback left it in place. The
+        // native alert is already gone by now, this closes its Flutter route.
+        final route = ModalRoute.of(context);
         action.onPressed();
+        if (!mounted) return null;
+        final String? result = widget.input == null
+            ? null
+            : (action.style == AlertActionStyle.cancel ? null : textFieldValue);
+        dismissDialogAfterAction(context, route, result: result);
       }
     }
     return null;

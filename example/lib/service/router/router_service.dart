@@ -6,6 +6,7 @@ import 'package:adaptive_platform_ui_example/pages/search/search_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/alert_dialog_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/badge_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/badge_navigation_demo_page.dart';
+import 'package:adaptive_platform_ui_example/pages/demos/toolbar_picture_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/button_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/card_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/checkbox_demo_page.dart';
@@ -22,6 +23,7 @@ import 'package:adaptive_platform_ui_example/pages/demos/switch_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/tooltip_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/date_picker_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/time_picker_demo_page.dart';
+import 'package:adaptive_platform_ui_example/pages/demos/bottom_sheet_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/list_tile_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/text_field_demo_page.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/tab_view_demo_page.dart';
@@ -36,7 +38,7 @@ import 'package:adaptive_platform_ui_example/pages/demos/navigation_page2.dart';
 import 'package:adaptive_platform_ui_example/pages/demos/navigation_page3.dart';
 import 'package:adaptive_platform_ui_example/utils/constants/route_constants.dart';
 import 'package:adaptive_platform_ui_example/utils/global_variables.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 class RouterService {
@@ -181,6 +183,11 @@ class RouterService {
                         const BadgeNavigationDemoPage(),
                   ),
                   GoRoute(
+                    name: routes.toolbarPicture,
+                    path: routes.toolbarPicture,
+                    builder: (context, state) => const ToolbarPictureDemoPage(),
+                  ),
+                  GoRoute(
                     name: routes.tooltip,
                     path: routes.tooltip,
                     builder: (context, state) => const TooltipDemoPage(),
@@ -211,6 +218,11 @@ class RouterService {
                     name: routes.timePicker,
                     path: routes.timePicker,
                     builder: (context, state) => const TimePickerDemoPage(),
+                  ),
+                  GoRoute(
+                    name: routes.bottomSheet,
+                    path: routes.bottomSheet,
+                    builder: (context, state) => const BottomSheetDemoPage(),
                   ),
                   GoRoute(
                     name: routes.listTile,
@@ -256,14 +268,12 @@ class RouterService {
                   GoRoute(
                     name: routes.toolbarTint,
                     path: routes.toolbarTint,
-                    builder: (context, state) =>
-                        const ToolbarTintDemoPage(),
+                    builder: (context, state) => const ToolbarTintDemoPage(),
                   ),
                   GoRoute(
                     name: routes.appBarTitle,
                     path: routes.appBarTitle,
-                    builder: (context, state) =>
-                        const AppBarTitleDemoPage(),
+                    builder: (context, state) => const AppBarTitleDemoPage(),
                   ),
                   GoRoute(
                     name: routes.navigationPage1,

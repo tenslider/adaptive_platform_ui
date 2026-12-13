@@ -1,6 +1,6 @@
 import 'package:adaptive_platform_ui/src/widgets/ios26/ios26_native_tab_bar.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../platform/platform_info.dart';
 import '../style/sf_symbol.dart';
@@ -9,6 +9,7 @@ import 'adaptive_badge.dart';
 import 'adaptive_bottom_navigation_bar.dart';
 import 'adaptive_button.dart';
 import 'ios26/ios26_scaffold.dart';
+import '../toolbar/toolbar_backdrop.dart';
 import '../toolbar/toolbar_chrome_scope.dart';
 import '../toolbar/toolbar_registry.dart';
 
@@ -183,7 +184,10 @@ class AdaptiveScaffold extends StatefulWidget {
   /// iOS 18 and below, like [Scaffold.extendBody]. Set it when the bar is
   /// a custom floating one with margins, so the body shows through them
   /// instead of the scaffold background (#144). On iOS 26+ the body already
-  /// sits under the native tab bar.
+  /// sits under the native tab bar. On the open iPhone Duo it also lets the
+  /// body run under the strip that holds the vertical bar; the strip stays
+  /// in the body's `MediaQuery.padding`, so a `SafeArea` still avoids it
+  /// (#190).
   final bool extendBody;
 
   /// Background colour of the page on every platform. Null keeps the
@@ -256,6 +260,53 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
   /// [AdaptiveToolbarHost] is installed above the navigator.
   ToolbarRegistry? _toolbarRegistry;
 
+  // Remember the scrollable on layout so a newly selected hard style can
+  // read its current offset, even when the body uses its own controller.
+  WeakReference<ScrollableState>? _scrollable;
+  bool _scrolledUnder = false;
+  bool get _usesHardEdge =>
+      widget.appBar?.scrollEdgeEffectStyle ==
+      AdaptiveScrollEdgeEffectStyle.hard;
+
+  bool _contentUnderTop(ScrollMetrics metrics) =>
+      switch (metrics.axisDirection) {
+        AxisDirection.down => metrics.extentBefore > 0,
+        AxisDirection.up => metrics.extentAfter > 0,
+        _ => false,
+      };
+
+  bool _onScrollMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+    final source = notification.context;
+    if (source.findAncestorStateOfType<_AdaptiveScaffoldState>() != this) {
+      return false;
+    }
+    final scrollable = source.findAncestorStateOfType<ScrollableState>();
+    _scrollable = scrollable == null ? null : WeakReference(scrollable);
+    if (_usesHardEdge) _updateScrolledUnder(notification.metrics);
+    return false;
+  }
+
+  bool _onScrollUpdate(ScrollUpdateNotification notification) {
+    if (notification.depth == 0 &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.context
+                ?.findAncestorStateOfType<_AdaptiveScaffoldState>() ==
+            this) {
+      _updateScrolledUnder(notification.metrics);
+    }
+    return false;
+  }
+
+  void _updateScrolledUnder(ScrollMetrics metrics) {
+    final scrolledUnder = _contentUnderTop(metrics);
+    if (_scrolledUnder == scrolledUnder) return;
+    setState(() => _scrolledUnder = scrolledUnder);
+    _syncToolbarEntry();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -265,7 +316,18 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
   @override
   void didUpdateWidget(AdaptiveScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.appBar?.scrollEdgeEffectStyle !=
+        widget.appBar?.scrollEdgeEffectStyle) {
+      final scrollable = _scrollable?.target;
+      _scrolledUnder =
+          _usesHardEdge &&
+          scrollable != null &&
+          scrollable.mounted &&
+          scrollable.position.hasContentDimensions &&
+          _contentUnderTop(scrollable.position);
+    }
     if (oldWidget.appBar != widget.appBar ||
+        oldWidget.backgroundColor != widget.backgroundColor ||
         oldWidget.useFixedToolbar != widget.useFixedToolbar ||
         oldWidget.tabBarHidden != widget.tabBarHidden ||
         oldWidget.bottomNavigationBar != widget.bottomNavigationBar) {
@@ -344,6 +406,15 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
       ToolbarEntry(
         id: this,
         appBar: widget.appBar,
+        scrolledUnder: _scrolledUnder,
+        softEdgeSurface:
+            widget.appBar?.scrollEdgeEffectStyle ==
+                AdaptiveScrollEdgeEffectStyle.soft
+            ? resolveToolbarSurface(context, widget.backgroundColor)
+            : null,
+        hardEdge: _usesHardEdge
+            ? resolveHardEdge(context, widget.backgroundColor)
+            : null,
         route: ModalRoute.of(context),
         navigator: navigator,
         enclosingRoutes: enclosingRoutes,
@@ -432,7 +503,17 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final page = _buildPage(context);
+    Widget page = _buildPage(context);
+    if (widget.appBar?.useNativeToolbar == true &&
+        PlatformInfo.isIOS26OrHigher()) {
+      page = NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onScrollMetrics,
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: _usesHardEdge ? _onScrollUpdate : null,
+          child: page,
+        ),
+      );
+    }
     final bg = widget.backgroundColor;
     if (bg == null || bg.a < 0.5) return page;
     // A page that sets its own background keeps the status bar legible
@@ -485,6 +566,10 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
           actions: widget.appBar?.actions,
           leading: widget.appBar?.leading,
           tintColor: widget.appBar?.tintColor,
+          backdropStyle: visibleToolbarBackdrop(
+            widget.appBar!.scrollEdgeEffectStyle,
+            scrolledUnder: _scrolledUnder,
+          ),
           titleWidget: _buildIOS26TitleOverlay(),
           minimizeBehavior: widget.minimizeBehavior,
           enableBlur: widget.enableBlur,
@@ -493,6 +578,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
           useFixedToolbar: _usesFixedToolbar(context),
           tabBarHidden: widget.tabBarHidden,
           resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
+          extendBody: widget.extendBody,
           children: childrenList,
         ),
       );
@@ -542,6 +628,8 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
                         actionChild = Text(action.title!);
                       } else if (action.iconWidget != null) {
                         actionChild = action.iconWidget!;
+                      } else if (action.imageWidget != null) {
+                        actionChild = action.imageWidget!;
                       } else if (action.icon != null) {
                         actionChild = Icon(action.icon!);
                       } else {
@@ -743,6 +831,8 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
                       actionChild = Text(action.title!);
                     } else if (action.iconWidget != null) {
                       actionChild = action.iconWidget!;
+                    } else if (action.imageWidget != null) {
+                      actionChild = action.imageWidget!;
                     } else if (action.icon != null) {
                       actionChild = Icon(action.icon!);
                     } else {
@@ -845,6 +935,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
               builder: (context) => IconButton(
                 icon: action.wrapWithBadge(
                   action.iconWidget ??
+                      action.imageWidget ??
                       (action.icon != null
                           ? Icon(action.icon!)
                           : const Icon(Icons.circle)),
@@ -949,6 +1040,7 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             builder: (context) => IconButton(
               icon: action.wrapWithBadge(
                 action.iconWidget ??
+                    action.imageWidget ??
                     (action.icon != null
                         ? Icon(action.icon!)
                         : const Icon(Icons.circle)),

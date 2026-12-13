@@ -20,12 +20,14 @@ class RouteConstants {
   String card = 'card';
   String badge = 'badge';
   String badgeNavigation = 'badge-navigation';
+  String toolbarPicture = 'toolbar-picture';
   String tooltip = 'tooltip';
   String segmentedControl = 'segmented-control';
   String nativeSearchTab = 'native-search-tab';
   String snackbar = 'snackbar';
   String datePicker = 'date-picker';
   String timePicker = 'time-picker';
+  String bottomSheet = 'bottom-sheet';
   String listTile = 'list-tile';
   String textField = 'text-field';
   String tabView = 'tab-view';

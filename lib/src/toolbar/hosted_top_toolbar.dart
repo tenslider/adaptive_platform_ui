@@ -1,16 +1,19 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 
 import '../style/sf_symbol.dart';
+import '../widgets/adaptive_app_bar.dart';
 import '../widgets/adaptive_app_bar_action.dart';
 import '../widgets/adaptive_button.dart';
+import '../platform/windowed_display.dart';
 import '../widgets/ios26/ios26_native_toolbar.dart';
 import 'duo_vertical_bar.dart';
+import 'toolbar_backdrop.dart';
 import 'toolbar_blend.dart';
 import 'toolbar_registry.dart';
 
 /// Height of the toolbar's content area, excluding the status bar.
-const double kHostedToolbarHeight = 44.0;
+const double kHostedToolbarHeight = kToolbarContentHeight;
 
 /// What one page contributes to the top toolbar.
 @immutable
@@ -105,6 +108,8 @@ class HostedTopToolbar extends StatelessWidget {
 
     final upperBack = upper.impliesBack && upper.customLeading == null;
     final lowerBack = lower.impliesBack && lower.customLeading == null;
+    final windowInset = _isWindowed(context) ? 62.0 : 0.0;
+    final backWidth = windowInset + kHostedToolbarHeight;
     final Animation<double>? backOpacity = switch ((upperBack, lowerBack)) {
       (true, true) => kAlwaysCompleteAnimation,
       (true, false) => upperOpacity,
@@ -112,20 +117,8 @@ class HostedTopToolbar extends StatelessWidget {
       (false, false) => null,
     };
 
-    // The bar's backdrop belongs to the chrome, not to a page: it only fades
-    // when the toolbar as a whole comes or goes.
-    final Animation<double> backdropOpacity = switch ((
-      upper.isEmpty,
-      lower.isEmpty,
-    )) {
-      (false, false) => kAlwaysCompleteAnimation,
-      (false, true) =>
-        blend.isBlending && lowerEntry != null
-            ? upperOpacity
-            : kAlwaysCompleteAnimation,
-      (true, false) => lowerOpacity,
-      (true, true) => kAlwaysDismissedAnimation,
-    };
+    final upperBackdrop = _backdropFor(context, upperEntry, upper);
+    final lowerBackdrop = _backdropFor(context, lowerEntry, lower);
 
     return Align(
       alignment: Alignment.topCenter,
@@ -143,17 +136,26 @@ class HostedTopToolbar extends StatelessWidget {
               fit: StackFit.expand,
               clipBehavior: Clip.none,
               children: [
-                FadeTransition(
-                  key: const ValueKey<String>('adaptive_toolbar_backdrop'),
-                  opacity: backdropOpacity,
-                  child: titleOnly
-                      ? const DuoTitleBackdrop()
-                      : const _Backdrop(),
-                ),
+                if (upperBackdrop != null &&
+                    lowerBackdrop != null &&
+                    upperBackdrop.style == lowerBackdrop.style)
+                  _sharedBackdrop(lowerBackdrop, upperBackdrop)
+                else ...[
+                  if (lowerBackdrop != null)
+                    FadeTransition(opacity: lowerOpacity, child: lowerBackdrop),
+                  if (upperBackdrop != null)
+                    FadeTransition(
+                      opacity: lowerEntry == null
+                          ? kAlwaysCompleteAnimation
+                          : upperOpacity,
+                      child: upperBackdrop,
+                    ),
+                ],
                 if (lowerEntry != null && !lower.isEmpty)
                   _layer(
                     key: ValueKey<Object>(lowerEntry.id),
                     content: lower,
+                    backButtonWidth: lowerBack ? backWidth : 0,
                     opacity: lowerOpacity,
                     interactive: !upperOwns,
                   ),
@@ -161,13 +163,14 @@ class HostedTopToolbar extends StatelessWidget {
                   _layer(
                     key: ValueKey<Object>(upperEntry.id),
                     content: upper,
+                    backButtonWidth: upperBack ? backWidth : 0,
                     opacity: upperOpacity,
                     interactive: upperOwns,
                   ),
                 if (backOpacity != null)
-                  Positioned(
+                  PositionedDirectional(
                     key: const ValueKey<String>('adaptive_toolbar_back'),
-                    left: 16 + (_isWindowed(context) ? 62 : 0),
+                    start: IOS26NativeToolbar.leadingInset + windowInset,
                     bottom: 0,
                     child: FadeTransition(
                       key: const ValueKey<String>('adaptive_toolbar_back_fade'),
@@ -190,11 +193,56 @@ class HostedTopToolbar extends StatelessWidget {
     );
   }
 
+  ToolbarBackdrop? _backdropFor(
+    BuildContext context,
+    ToolbarEntry? entry,
+    TopToolbarContent content,
+  ) {
+    if (entry == null || content.isEmpty) return null;
+    final style = entry.backdropStyle;
+    if (style == AdaptiveScrollEdgeEffectStyle.none) return null;
+    return ToolbarBackdrop(
+      style: style,
+      titleOnly: titleOnly,
+      hardEdge: entry.hardEdge,
+      softEdgeSurface: style == AdaptiveScrollEdgeEffectStyle.soft && !titleOnly
+          ? entry.softEdgeSurface ?? resolveToolbarSurface(context, null)
+          : null,
+    );
+  }
+
+  Widget _sharedBackdrop(ToolbarBackdrop lower, ToolbarBackdrop upper) {
+    final from = lower.hardEdge;
+    final to = upper.hardEdge;
+    if (from == to && lower.softEdgeSurface == upper.softEdgeSurface) {
+      return upper;
+    }
+    // A lower page exists only during a transition. Share the blur and run
+    // its color interpolation in step with a push, pop, or canceled swipe.
+    final transition = blend.driver!;
+    return AnimatedBuilder(
+      animation: transition,
+      builder: (_, _) => ToolbarBackdrop(
+        style: upper.style,
+        titleOnly: titleOnly,
+        hardEdge: from != null && to != null
+            ? lerpHardEdge(from, to, transition.value)
+            : to,
+        softEdgeSurface: Color.lerp(
+          lower.softEdgeSurface,
+          upper.softEdgeSurface,
+          transition.value,
+        ),
+      ),
+    );
+  }
+
   /// One page's bar. The back button is not part of it: the shared one is
   /// drawn on top of all page layers.
   Widget _layer({
     required Key key,
     required TopToolbarContent content,
+    required double backButtonWidth,
     required Animation<double> opacity,
     required bool interactive,
   }) {
@@ -223,6 +271,7 @@ class HostedTopToolbar extends StatelessWidget {
                   title: content.title,
                   titleWidget: content.titleOverlay,
                   leading: content.customLeading,
+                  backButtonWidth: backButtonWidth,
                   actions: content.actions,
                   tintColor: content.tint,
                   showsGradient: false,
@@ -238,54 +287,8 @@ class HostedTopToolbar extends StatelessWidget {
     );
   }
 
-  /// Whether the app runs in a window smaller than the display (iPadOS),
-  /// where the system's window controls take the bar's leading corner.
-  static bool _isWindowed(BuildContext context) {
-    final display = View.of(context).display.size;
-    final viewport =
-        MediaQuery.sizeOf(context) * MediaQuery.devicePixelRatioOf(context);
-    return (display.longestSide - viewport.longestSide).abs() > 1 ||
-        (display.shortestSide - viewport.shortestSide).abs() > 1;
-  }
-}
-
-/// The soft gradient that keeps the bar readable over scrolling content.
-class _Backdrop extends StatelessWidget {
-  const _Backdrop();
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
-    final base = dark ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
-    return IgnorePointer(
-      child: OverflowBox(
-        alignment: Alignment.topCenter,
-        maxHeight: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) => Container(
-            // Runs on below the bar for a smooth fade into the content.
-            height:
-                MediaQuery.viewPaddingOf(context).top +
-                kHostedToolbarHeight +
-                30,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: const [0.0, 0.4, 0.7, 1.0],
-                colors: [
-                  base.withValues(alpha: 0.85),
-                  base.withValues(alpha: 0.6),
-                  base.withValues(alpha: 0.2),
-                  base.withValues(alpha: 0.0),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  /// Whether the system's window controls take the bar's leading corner.
+  static bool _isWindowed(BuildContext context) => isWindowedDisplay(context);
 }
 
 /// Back for the page that owns the chrome, performed on that page's own
@@ -297,12 +300,15 @@ class _BackButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The chevron points towards the page behind: left in a left-to-right
+    // app, right in a right-to-left one.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return SizedBox(
       height: kHostedToolbarHeight,
       width: kHostedToolbarHeight,
       child: AdaptiveButton.sfSymbol(
         onPressed: () => navigator?.maybePop(),
-        sfSymbol: const SFSymbol('chevron.left', size: 20),
+        sfSymbol: SFSymbol(rtl ? 'chevron.right' : 'chevron.left', size: 20),
         size: AdaptiveButtonSize.large,
         useSmoothRectangleBorder: false,
       ),
@@ -338,9 +344,11 @@ class _FallbackBar extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   onPressed: () =>
                       action.press(context, navigator: content.navigator),
-                  child: action.icon != null
-                      ? Icon(action.icon)
-                      : Text(action.title ?? ''),
+                  child:
+                      action.imageWidget ??
+                      (action.icon != null
+                          ? Icon(action.icon)
+                          : Text(action.title ?? '')),
                 ),
               ),
           ],

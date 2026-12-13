@@ -1,13 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:foldable/foldable.dart';
 import '../../platform/platform_info.dart';
+import '../../platform/system_top_bar.dart';
 import '../../platform/system_vertical_bar.dart';
+import '../../platform/windowed_display.dart';
 import '../../style/sf_symbol.dart';
 import '../../toolbar/duo_vertical_bar.dart';
+import '../../toolbar/toolbar_backdrop.dart';
 import '../../toolbar/toolbar_chrome_scope.dart';
+import '../adaptive_app_bar.dart';
 import '../adaptive_app_bar_action.dart';
 import '../adaptive_bottom_navigation_bar.dart';
 import '../adaptive_button.dart';
@@ -15,10 +19,7 @@ import '../adaptive_scaffold.dart';
 import 'ios26_native_tab_bar.dart';
 import 'ios26_native_toolbar.dart';
 
-/// Height of the iOS 26 Liquid Glass toolbar's content area (excluding the
-/// status bar), matching [IOS26NativeToolbar]'s default height. The toolbar is
-/// an overlay, so this amount is added to the body's top padding.
-const double kToolbarContentHeight = 44.0;
+export '../../toolbar/toolbar_backdrop.dart' show kToolbarContentHeight;
 
 /// Native iOS 26 scaffold with UITabBar
 class IOS26Scaffold extends StatefulWidget {
@@ -29,6 +30,7 @@ class IOS26Scaffold extends StatefulWidget {
     this.actions,
     this.leading,
     this.tintColor,
+    this.backdropStyle = AdaptiveScrollEdgeEffectStyle.soft,
     this.titleWidget,
     this.minimizeBehavior = TabBarMinimizeBehavior.automatic,
     this.enableBlur = true,
@@ -37,6 +39,7 @@ class IOS26Scaffold extends StatefulWidget {
     this.tabBarHidden = false,
     this.resizeToAvoidBottomInset,
     this.backgroundColor,
+    this.extendBody = false,
     @visibleForTesting this.debugVerticalBarEdge,
     required this.children,
   });
@@ -46,6 +49,7 @@ class IOS26Scaffold extends StatefulWidget {
   final List<AdaptiveAppBarAction>? actions;
   final Widget? leading;
   final Color? tintColor;
+  final AdaptiveScrollEdgeEffectStyle backdropStyle;
 
   /// Custom widget overlaid at the toolbar's title position.
   /// When set, the native title is hidden and this widget is centered instead.
@@ -60,6 +64,13 @@ class IOS26Scaffold extends StatefulWidget {
 
   /// Page background; null keeps the Cupertino theme's scaffold colour.
   final Color? backgroundColor;
+
+  /// On the open iPhone Duo, whether the body runs under the strip that holds
+  /// the vertical bar, like [Scaffold.extendBody] under a bottom bar. The
+  /// strip stays in the body's `MediaQuery.padding`, so a `SafeArea` still
+  /// keeps content clear of it; a page that wants to draw under the bar, or
+  /// place its own controls beside it, does not use one there.
+  final bool extendBody;
   final bool tabBarHidden;
   final bool? resizeToAvoidBottomInset;
   final List<Widget> children;
@@ -180,29 +191,15 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
     }
   }
 
-  /// Determines if the current window is in a windowed mode.
-  ///
-  /// This method compares the display size of the device with the viewport size
-  /// calculated from the logical size and device pixel ratio.
-  /// It returns true if the sizes do not match, indicating that the application is not in full-screen mode.
-  bool _getIsWindowed() {
-    final displaySize = View.of(context).display.size;
-    final logicalSize = MediaQuery.sizeOf(context);
-    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final viewportSize = Size(
-      logicalSize.width * devicePixelRatio,
-      logicalSize.height * devicePixelRatio,
-    );
-
-    return (displaySize.longestSide != viewportSize.longestSide) ||
-        (displaySize.shortestSide != viewportSize.shortestSide);
-  }
+  /// Whether the system's window controls offset the back button.
+  bool _getIsWindowed() => isWindowedDisplay(context);
 
   @override
   Widget build(BuildContext context) {
     // Auto back button logic
     // Priority: custom leading widget > Hero back button
     Widget? heroLeading;
+    var backButtonWidth = 0.0;
 
     final canPop = Navigator.of(context).canPop();
 
@@ -211,13 +208,16 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
         (widget.bottomNavigationBar?.items == null ||
             widget.bottomNavigationBar!.items!.isEmpty) &&
         canPop) {
+      const backSize = 38.0;
+      // Leave room for the iPadOS window controls beside Back.
+      final windowInset = _getIsWindowed() ? 62.0 : 0.0;
+      backButtonWidth = windowInset + backSize;
       final isCurrent = ModalRoute.of(context)?.isCurrent ?? true;
       if (isCurrent) {
         final backButton = Container(
-          // 62px accounts for the iPadOS system window toolbar width in windowed mode
-          margin: EdgeInsets.only(left: _getIsWindowed() ? 62 : 0),
-          height: 38,
-          width: 38,
+          margin: EdgeInsets.only(left: windowInset),
+          height: backSize,
+          width: backSize,
           child: AdaptiveButton.sfSymbol(
             onPressed: () => Navigator.of(context).pop(),
             sfSymbol: SFSymbol("chevron.left", size: 20),
@@ -233,7 +233,7 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
               )
             : backButton;
       } else {
-        const placeholder = SizedBox(height: 38, width: 38);
+        const placeholder = SizedBox(height: backSize, width: backSize);
         heroLeading = widget.useHeroBackButton
             ? const Hero(tag: 'adaptive_back_button', child: placeholder)
             : placeholder;
@@ -350,37 +350,43 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
     // The strip is on the right in most poses and on the left in the leading
     // Split View pane; the pose says which.
     final barOnLeft = pose?.onLeft ?? false;
-    final trailingInset = !duoVerticalPose
+    // With extendBody the body keeps the strip's inset as padding instead
+    // of being padded away from it.
+    final trailingInset = !duoVerticalPose || widget.extendBody
         ? 0.0
         : barOnLeft
         ? mq.padding.left
         : mq.padding.right;
-    if (showTopToolbar || trailingInset > 0) {
-      final topInset = !showTopToolbar
-          ? 0.0
-          : duoVerticalPose
-          ? kDuoTitleBandHeight
-          : kToolbarContentHeight;
-      bodyContent = Padding(
-        padding: EdgeInsets.only(
-          left: barOnLeft ? trailingInset : 0,
-          right: barOnLeft ? 0 : trailingInset,
-        ),
-        child: MediaQuery(
-          data: mq.copyWith(
-            padding: mq.padding.copyWith(
-              top: mq.padding.top + topInset,
-              left: mq.padding.left - (barOnLeft ? trailingInset : 0),
-              right: mq.padding.right - (barOnLeft ? 0 : trailingInset),
-            ),
-            viewPadding: mq.viewPadding.copyWith(
-              top: mq.viewPadding.top + topInset,
-            ),
+    // Keep the body mounted when the last toolbar action is hidden or restored.
+    // Under the host on the open iPhone Duo the bar sits in the status
+    // island's row, above the safe area, so content starts right below it.
+    final hostedBarTop = (chrome?.hostsToolbar ?? false) && !duoVerticalPose
+        ? TopBarScope.maybeTopOf(context)
+        : null;
+    final topInset = !showTopToolbar
+        ? 0.0
+        : duoVerticalPose
+        ? kDuoTitleBandHeight
+        : kToolbarContentHeight;
+    bodyContent = Padding(
+      padding: EdgeInsets.only(
+        left: barOnLeft ? trailingInset : 0,
+        right: barOnLeft ? 0 : trailingInset,
+      ),
+      child: MediaQuery(
+        data: mq.copyWith(
+          padding: mq.padding.copyWith(
+            top: (hostedBarTop ?? mq.padding.top) + topInset,
+            left: mq.padding.left - (barOnLeft ? trailingInset : 0),
+            right: mq.padding.right - (barOnLeft ? 0 : trailingInset),
           ),
-          child: bodyContent,
+          viewPadding: mq.viewPadding.copyWith(
+            top: (hostedBarTop ?? mq.viewPadding.top) + topInset,
+          ),
         ),
-      );
-    }
+        child: bodyContent,
+      ),
+    );
 
     // Build the stack content
     final stackContent = Stack(
@@ -393,32 +399,47 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
             left: 0,
             right: 0,
             top: 0,
-            height: duoVerticalPose ? kDuoTitleBandHeight : null,
-            child: duoVerticalPose
-                // On iPhone Duo the title sits at the leading edge; the
-                // controls are in the trailing bar.
-                ? Stack(
-                    fit: StackFit.expand,
-                    clipBehavior: Clip.none,
-                    children: [
-                      const DuoTitleBackdrop(),
-                      DuoToolbarTitle(
-                        title: widget.title,
-                        titleWidget: widget.titleWidget,
-                      ),
-                    ],
-                  )
-                : IOS26NativeToolbar(
+            height: duoVerticalPose
+                ? kDuoTitleBandHeight
+                : mq.padding.top + kToolbarContentHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.backdropStyle !=
+                        AdaptiveScrollEdgeEffectStyle.none &&
+                    (duoVerticalPose || showNativeView))
+                  ToolbarBackdrop(
+                    style: widget.backdropStyle,
+                    titleOnly: duoVerticalPose,
+                    softEdgeSurface:
+                        !duoVerticalPose &&
+                            widget.backdropStyle ==
+                                AdaptiveScrollEdgeEffectStyle.soft
+                        ? resolveToolbarSurface(context, widget.backgroundColor)
+                        : null,
+                    hardEdge:
+                        widget.backdropStyle ==
+                            AdaptiveScrollEdgeEffectStyle.hard
+                        ? resolveHardEdge(context, widget.backgroundColor)
+                        : null,
+                  ),
+                if (duoVerticalPose)
+                  DuoToolbarTitle(
                     title: widget.title,
-                    leading: duoVerticalPose
-                        ? null
-                        : (widget.leading ?? heroLeading),
+                    titleWidget: widget.titleWidget,
+                  )
+                else
+                  IOS26NativeToolbar(
+                    title: widget.title,
+                    backButtonWidth: backButtonWidth,
+                    leading: widget.leading ?? heroLeading,
                     showNativeView: showNativeView,
-                    actions: duoVerticalPose ? null : widget.actions,
+                    showsGradient: false,
+                    actions: widget.actions,
                     tintColor: widget.tintColor,
                     titleWidget: widget.titleWidget,
                     onActionTap: (index) {
-                      // Call the appropriate action callback
                       if (widget.actions != null &&
                           index >= 0 &&
                           index < widget.actions!.length) {
@@ -426,6 +447,8 @@ class _IOS26ScaffoldState extends State<IOS26Scaffold>
                       }
                     },
                   ),
+              ],
+            ),
           ),
         // iPhone Duo: controls in a vertical bar on the trailing edge
         if (showDuoSideBar)

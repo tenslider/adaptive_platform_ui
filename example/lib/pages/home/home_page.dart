@@ -1,8 +1,8 @@
 import 'package:adaptive_platform_ui_example/service/router/router_service.dart';
 import 'package:adaptive_platform_ui_example/utils/global_variables.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 
 class HomePage extends StatefulWidget {
@@ -226,6 +226,15 @@ class _HomePageState extends State<HomePage> {
               ),
               _DemoItem(
                 icon: PlatformInfo.isIOS
+                    ? CupertinoIcons.person_crop_circle
+                    : Icons.account_circle_outlined,
+                title: 'Toolbar Picture',
+                description: 'A picture and a count on toolbar actions',
+                routeName: RouterService.routes.toolbarPicture,
+                isNew: true,
+              ),
+              _DemoItem(
+                icon: PlatformInfo.isIOS
                     ? CupertinoIcons.info_circle
                     : Icons.info_outline,
                 title: 'Tooltip',
@@ -256,6 +265,15 @@ class _HomePageState extends State<HomePage> {
                 title: 'Time Picker',
                 description: 'Platform-specific time selection dialogs',
                 routeName: RouterService.routes.timePicker,
+              ),
+              _DemoItem(
+                icon: PlatformInfo.isIOS
+                    ? CupertinoIcons.rectangle_dock
+                    : Icons.vertical_align_bottom,
+                title: 'Bottom Sheet',
+                description:
+                    'Modal sheets with detents, Liquid Glass on iOS 26',
+                routeName: RouterService.routes.bottomSheet,
               ),
               _DemoItem(
                 icon: PlatformInfo.isIOS

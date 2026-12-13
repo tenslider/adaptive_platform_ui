@@ -3,7 +3,7 @@
 [![CI](https://github.com/berkaycatak/adaptive_platform_ui/workflows/CI/badge.svg)](https://github.com/berkaycatak/adaptive_platform_ui/actions)
 [![Release](https://github.com/berkaycatak/adaptive_platform_ui/workflows/Release/badge.svg)](https://github.com/berkaycatak/adaptive_platform_ui/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.0.0-blue.svg)](https://flutter.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.47.0-blue.svg)](https://flutter.dev)
 
 A Flutter package that provides adaptive platform-specific widgets with native iOS 26+ designs, traditional Cupertino widgets for older iOS versions, and Material Design for Android.
 
@@ -12,6 +12,7 @@ A Flutter package that provides adaptive platform-specific widgets with native i
 ## Contents
 
 - **[Migrating to 1.0.0](#migrating-to-100)**
+- **[Migrating to material_ui / cupertino_ui](#migrating-to-material_ui--cupertino_ui)**
 - [Installation](#installation)
 - [Quick Start](#quick-start)
 - [Fixed Liquid Glass Toolbar, iPhone Duo Ready](#fixed-liquid-glass-toolbar-iphone-duo-ready)
@@ -80,14 +81,13 @@ Native iOS 26 UIToolbar and UITabBar with Liquid Glass blur effects, minimize be
 ⚠️ **For proper localization support (automatic translations for date/time pickers, buttons, etc.), you must add localization delegates to your `AdaptiveApp`:**
 
 ```dart
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 AdaptiveApp(
-  localizationsDelegates: [
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate, // Important!
-    GlobalWidgetsLocalizations.delegate,
-  ],
+  // GlobalMaterialLocalizations.delegates bundles the material, cupertino,
+  // and widgets delegates — no other localization package import needed.
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
   supportedLocales: [
     Locale('en', ''), // English
     Locale('de', ''), // German
@@ -253,9 +253,10 @@ AdaptiveAppBarAction(
 ```
 
   Unlike `title`, a `label` never replaces the icon with text.
-- **Badges.** A toolbar item in the strip can carry a count, drawn in the
-  same red badge as the tabs ("99+" above 99). iOS 18 and Android draw it on
-  the icon; the horizontal iOS 26 toolbar ignores it:
+- **Badges.** A toolbar item can carry a count. The iPhone Duo strip draws it
+  in the same red badge as the tabs ("99+" above 99), the horizontal iOS 26
+  toolbar sets the item's own `UIBarButtonItem.badge` (new in iOS 26), and
+  iOS 18 and Android draw it on the icon:
 
 ```dart
 AdaptiveAppBarAction(
@@ -263,6 +264,22 @@ AdaptiveAppBarAction(
   label: 'Notifications',
   badgeCount: unreadCount, // null or 0: no badge
   onPressed: openNotifications,
+)
+```
+
+- **Pictures.** `iconImage` (PNG or JPEG bytes) shows a picture, such as a
+  profile photo, in place of the symbol: round and as it is (not tinted) on the
+  iOS 26 toolbar, a round `Image.memory` elsewhere. The native item decodes it
+  at the size it draws, and falls back to `iosSymbol` if the bytes do not
+  decode. Keep the bytes small: they cross the platform channel on every
+  change. Give the action a `label`, which is what VoiceOver reads:
+
+```dart
+AdaptiveAppBarAction(
+  iosSymbol: 'person.crop.circle', // until the photo is ready
+  iconImage: photoBytes,
+  label: 'My profile',
+  onPressed: openProfile,
 )
 ```
 
@@ -378,6 +395,57 @@ final result = await AdaptiveAlertDialog.inputShow(
 if (result != null) {
   print('User entered: $result');
 }
+```
+
+### AdaptiveBottomSheet
+
+<p align="center">
+  <img src="img/bottom-sheet-ios26.jpg" alt="iOS 26 Liquid Glass bottom sheet at medium height" width="250"/>
+  <img src="img/bottom-sheet-ios26-large.jpg" alt="iOS 26 Liquid Glass bottom sheet at full height" width="250"/>
+  <img src="img/bottom-sheet-ios18.jpg" alt="iOS 18 opaque bottom sheet at medium height" width="250"/>
+</p>
+
+```dart
+// A sheet that opens at half height and can be dragged to full height
+final choice = await AdaptiveBottomSheet.show<String>(
+  context: context,
+  detents: const [AdaptiveSheetDetent.medium, AdaptiveSheetDetent.large],
+  builder: (context) => ListView(
+    children: [
+      AdaptiveListTile(
+        title: const Text('Share'),
+        onTap: () => Navigator.of(context).pop('share'),
+      ),
+    ],
+  ),
+);
+
+// A fixed-height sheet that only closes from a button inside it
+await AdaptiveBottomSheet.show<void>(
+  context: context,
+  detents: const [AdaptiveSheetDetent.fraction(0.35)],
+  isDismissible: false,
+  builder: (context) => const MyCheckoutSummary(),
+);
+```
+
+The contents are your own widgets, so they share the app's theme, providers and navigator. The sheet rests at its `detents`, snaps between them, and dismisses when dragged down past the smallest one (unless `isDismissible` is `false`).
+
+**iOS, full height only** (`detents: [AdaptiveSheetDetent.large]`): the system page sheet, `showCupertinoSheet`; the page behind it recedes.
+**iOS 26+, other detents**: A floating Liquid Glass sheet on a native `UIVisualEffectView` background; it meets the screen edges at full height.
+**iOS <26, other detents**: the opaque edge-to-edge iOS sheet.
+**Android**: Material 3 `showModalBottomSheet` with a drag handle.
+
+Dragging the handle or any non-scrolling part of the contents moves the sheet. When the contents scroll, pass `scrollableBuilder` instead of `builder` and give its controller to your scroll view: scrolling up then grows the sheet to the next detent before the list moves, and scrolling down at the top shrinks or dismisses it, as iOS and Material sheets do.
+
+```dart
+await AdaptiveBottomSheet.show<void>(
+  context: context,
+  scrollableBuilder: (context, controller) => ListView(
+    controller: controller,
+    children: const [Text('Terms of Service')],
+  ),
+);
 ```
 
 ### AdaptiveContextMenu
@@ -1157,11 +1225,14 @@ String description = PlatformInfo.platformDescription; // e.g., "iOS 26"
 
 ## Installation
 
+See [Requirements](#requirements) for the Flutter/Dart versions and iOS deployment target this
+package needs.
+
 Add this to your package's `pubspec.yaml` file:
 
 ```yaml
 dependencies:
-  adaptive_platform_ui: ^1.0.0
+  adaptive_platform_ui: ^1.1.0
 ```
 
 Then run:
@@ -1237,6 +1308,36 @@ AdaptiveScaffold(
 - **Pages pushed without an `AdaptiveScaffold`** (a full screen image viewer,
   for example) show no toolbar, because no page owns it while they are in
   front.
+
+## Migrating to material_ui / cupertino_ui
+
+This package is now built on the standalone `material_ui` and `cupertino_ui` packages instead of
+the Flutter SDK's built-in Material and Cupertino libraries (see [Requirements](#requirements)).
+To upgrade:
+
+- **Rewrite your Material and Cupertino imports.** Replace
+  `import 'package:flutter/material.dart'` with `import 'package:material_ui/material_ui.dart'`,
+  and `import 'package:flutter/cupertino.dart'` with `import 'package:cupertino_ui/cupertino_ui.dart'`.
+  The two packages' types are not interchangeable with the SDK's, so a mixed import produces
+  type errors at the boundary.
+- **Pass `material_ui` / `cupertino_ui` types to `AdaptiveApp`.** `materialLightTheme` and
+  `materialDarkTheme` take a `material_ui` `ThemeData`, `cupertinoLightTheme` and
+  `cupertinoDarkTheme` take a `cupertino_ui` `CupertinoThemeData`, and `themeMode` takes the
+  `material_ui` `ThemeMode`.
+- **Use `localizationsDelegates: GlobalMaterialLocalizations.delegates`** (from `material_ui`) on
+  `AdaptiveApp` — see [Important: Localization Setup](#important-localization-setup). It bundles
+  the material, cupertino, and widgets delegates, so you no longer need to import
+  `package:flutter_localizations/flutter_localizations.dart`. This replaces the
+  `flutter_localizations` delegates: those register the SDK's localization types, which
+  `material_ui` / `cupertino_ui` widgets don't read, so an app still relying on them finds no
+  `MaterialLocalizations` for a non-English locale and throws.
+- **Raise your Flutter SDK** to the floor in [Requirements](#requirements): the release in which
+  Flutter officially introduced the opt-in to the standalone `material_ui` / `cupertino_ui`
+  packages.
+
+See Flutter's own
+[breaking-change guide](https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui)
+for the full background on this split.
 
 ## Quick Start
 
@@ -1451,6 +1552,7 @@ Currently available adaptive widgets:
 - ✅ **AdaptiveTooltip** - Platform-specific tooltips
 - ✅ **AdaptiveSnackBar** - Platform-specific notification snackbars
 - ✅ **AdaptiveAlertDialog** - Native alert dialogs with text input support
+- ✅ **AdaptiveBottomSheet** - Modal bottom sheets with detents, Liquid Glass on iOS 26+
 - ✅ **AdaptiveContextMenu** - Long-press context menus, Liquid Glass `UIMenu` on iOS 26+
 - ✅ **AdaptivePopupMenuButton** - Native popup menus
 - ✅ **AdaptiveDatePicker** - Platform-specific date selection dialogs
@@ -1482,9 +1584,18 @@ This package follows Apple's Human Interface Guidelines for iOS and Material Des
 
 ## Requirements
 
-- Flutter SDK: >=1.17.0
-- Dart SDK: ^3.9.2
+- Flutter SDK: `>=3.47.0`
+- Dart SDK: `^3.12.0`
 - iOS deployment target: 15.0 or higher
+
+This package is built on the standalone `material_ui` and `cupertino_ui` packages (Flutter 3.47
+decoupled the Material and Cupertino design systems from the SDK). Your app must import Material
+and Cupertino widgets from `package:material_ui/material_ui.dart` and
+`package:cupertino_ui/cupertino_ui.dart` rather than `package:flutter/material.dart` and
+`package:flutter/cupertino.dart`. Those are distinct Dart types despite the identical names, so
+mixing them produces type errors at the boundary. See Flutter's
+[breaking-change guide](https://docs.flutter.dev/release/breaking-changes/material-ui-and-cupertino-ui)
+for details.
 
 ## Contributing
 

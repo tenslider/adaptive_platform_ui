@@ -11,6 +11,27 @@ the release is cut.
 | --- | --- | --- |
 | @monster-echo | Found that a two-pane detail pane inside the tab scaffold lost the tab bar, and pinpointed the owner lookup to fix | #173 |
 | @keithcheehui | `badgeCount` on toolbar actions, drawn by the Duo capsule, and on iOS 18 and Android | #174 |
+| @pento | `showSelectedIcon` on `AdaptiveSegmentedControl`, to drop the Android check mark | #188 |
+| @itsatifsiddiqui | Found why a tap never reached a tappable child of the iOS 26 context menu (the platform view joined the gesture arena first) and fixed the hit test order | #191 |
+| @luflow | Found that plain text stayed black in dark mode below a plain `CupertinoPageScaffold`, and set the default text style from the applied theme | #180 |
+| @Anderzzon | Long toolbar titles ran under the automatic back button on iOS 26; the native bar now reserves the button's width | #195 |
+| @furbina-saludai | Found that Display Zoom made an iPhone pass for a windowed iPad, which shifted the back button 62 points | #182 |
+| @furbina-saludai | `badgeCount` on the horizontal iOS 26 toolbar, as the item's own `UIBarButtonItem.badge` | #183 |
+| @furbina-saludai | `iconImage` on toolbar actions: a round picture, such as a profile photo, in place of the symbol | #184 |
+| @LRSHRS | `onOpened` and `onClosed` on `AdaptivePopupMenuButton`, so an app can tell when the native iOS 26 menu is up | #200 |
+| @xuxiaocheng0201 | Asked for and wrote `AdaptiveAlertDialog.showWithResult<T>`, which returns the value an action pops with | #178, #179 |
+| @pento | Move to the standalone `material_ui` and `cupertino_ui` packages (Flutter 3.47), with the README migration guide | #145 |
+| @Crucialjun | The same `material_ui` / `cupertino_ui` migration, proposed in parallel | #146 |
+| @robert-virkus | The same `material_ui` / `cupertino_ui` migration, proposed in parallel | #168 |
+| @bryandelgado99 | Proposed updating the example's Android build toolchain for current Flutter | #160 |
+| @itsatifsiddiqui | Open Duo, portrait: the top toolbar shares the status capsule's row (iOS 27.1 bar layout guide) | #205 |
+| @itsatifsiddiqui | Material alert dialog: left-aligned message, scrollable content at large font sizes | #203 |
+| @itsatifsiddiqui | Duo vertical bar capsules stay round when their menu closes | #202 |
+| @Anderzzon | `AdaptiveAppBar.scrollEdgeEffectStyle`: soft, hard and none backdrops for the iOS 26+ toolbar, with blur and hairline like the native scroll edge effect | #196 |
+| @MuhammadAbdullahIqbal23 | `AdaptiveBottomSheet` with detents: Liquid Glass sheet on iOS 26+, page sheet and opaque sheet on iOS 18, Material 3 sheet on Android | #176 |
+| @aykuttasil | Quick taps on the iOS 26 native tab bar: the "do not block" gesture policy of Flutter 3.47 | #175 |
+| @primer03 | Diagnosed the dropped quick taps on the iOS 26 tab bar and proposed a fix | #141 |
+| @DFelten | Diagnosed the dropped quick taps on the iOS 26 tab bar and proposed a fix | #162 |
 
 ## 1.0.2
 
