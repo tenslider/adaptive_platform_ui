@@ -68,6 +68,12 @@ class _IOS26ScaffoldLegacyState extends State<IOS26ScaffoldLegacy>
   }
 
   bool _handleScrollNotification(ScrollNotification notification) {
+    // Only the page's vertical scrolling moves the bar: a horizontal rail,
+    // carousel or pager inside it must not minimise or expand it.
+    if (notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
+
     if (widget.minimizeBehavior == TabBarMinimizeBehavior.never) {
       return false;
     }
