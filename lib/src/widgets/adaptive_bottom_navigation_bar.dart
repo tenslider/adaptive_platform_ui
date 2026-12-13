@@ -1,6 +1,51 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'adaptive_scaffold.dart';
 
+/// How the native bar draws an [AdaptiveTabBarProminentAction].
+enum AdaptiveTabBarProminentActionStyle {
+  /// The icon drawn in its own colours, clipped to a disc filled with
+  /// [AdaptiveTabBarProminentAction.color] (an `.alwaysOriginal` image).
+  disc,
+
+  /// The system's prominent glass, tinted with
+  /// [AdaptiveTabBarProminentAction.color]; the icon's light parts become a
+  /// template glyph the system colours.
+  glass,
+}
+
+/// A detached round button at the trailing end of the native iOS 27+ tab
+/// bar, like Apple Music's. It is an action, not a tab: tapping it never
+/// changes the selected tab, it calls [onPressed].
+///
+/// Drawn only by the native bar on iOS 27 and later
+/// (`UITabBarController.prominentTabIdentifier`). Everywhere else it is
+/// ignored and the bar is drawn exactly as without it.
+@immutable
+class AdaptiveTabBarProminentAction {
+  const AdaptiveTabBarProminentAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.style = AdaptiveTabBarProminentActionStyle.glass,
+    this.color,
+  });
+
+  /// A Flutter asset path (`assets/images/mark.png`) or an SF Symbol name.
+  final String icon;
+
+  /// What assistive technology announces for the button.
+  final String label;
+
+  /// Called when the button is tapped.
+  final VoidCallback onPressed;
+
+  /// Disc or tinted glass ([AdaptiveTabBarProminentActionStyle]).
+  final AdaptiveTabBarProminentActionStyle style;
+
+  /// The disc's fill or the glass tint. Null leaves the system's.
+  final Color? color;
+}
+
 /// Configuration for an adaptive bottom navigation bar
 ///
 /// This class holds the configuration for the bottom navigation bar in [AdaptiveScaffold].
@@ -25,6 +70,7 @@ class AdaptiveBottomNavigationBar {
     this.bottomNavigationBar,
     this.selectedItemColor,
     this.unselectedItemColor,
+    this.prominentAction,
   });
 
   /// Navigation items for bottom navigation bar
@@ -88,6 +134,10 @@ class AdaptiveBottomNavigationBar {
   /// If null, uses platform defaults.
   final Color? unselectedItemColor;
 
+  /// A detached round button at the bar's trailing end, drawn by the native
+  /// bar on iOS 27+ only ([AdaptiveTabBarProminentAction]).
+  final AdaptiveTabBarProminentAction? prominentAction;
+
   /// Creates a copy of this bottom navigation bar with the given fields replaced
   AdaptiveBottomNavigationBar copyWith({
     List<AdaptiveNavigationDestination>? items,
@@ -98,6 +148,7 @@ class AdaptiveBottomNavigationBar {
     Widget? bottomNavigationBar,
     Color? selectedItemColor,
     Color? unselectedItemColor,
+    AdaptiveTabBarProminentAction? prominentAction,
   }) {
     return AdaptiveBottomNavigationBar(
       items: items ?? this.items,
@@ -108,6 +159,7 @@ class AdaptiveBottomNavigationBar {
       bottomNavigationBar: bottomNavigationBar ?? this.bottomNavigationBar,
       selectedItemColor: selectedItemColor ?? this.selectedItemColor,
       unselectedItemColor: unselectedItemColor ?? this.unselectedItemColor,
+      prominentAction: prominentAction ?? this.prominentAction,
     );
   }
 }

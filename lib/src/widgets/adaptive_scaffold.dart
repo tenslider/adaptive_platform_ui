@@ -666,6 +666,11 @@ class _AdaptiveScaffoldState extends State<AdaptiveScaffold> {
             unselectedItemColor:
                 widget.bottomNavigationBar!.unselectedItemColor,
             hidden: widget.tabBarHidden,
+            // Only iOS 27's UITabBarController draws it; below that the
+            // plain bar is built exactly as without it.
+            prominentAction: PlatformInfo.isIOS27OrHigher()
+                ? widget.bottomNavigationBar!.prominentAction
+                : null,
           );
         }
         // iOS 26+ with useNativeBottomBar=false OR iOS <26
@@ -1165,6 +1170,7 @@ class _MinimizableTabBar extends StatefulWidget {
     this.selectedItemColor,
     this.unselectedItemColor,
     this.hidden = false,
+    this.prominentAction,
   });
 
   final int selectedIndex;
@@ -1175,6 +1181,7 @@ class _MinimizableTabBar extends StatefulWidget {
   final Color? selectedItemColor;
   final Color? unselectedItemColor;
   final bool hidden;
+  final AdaptiveTabBarProminentAction? prominentAction;
 
   @override
   State<_MinimizableTabBar> createState() => _MinimizableTabBarState();
@@ -1291,6 +1298,7 @@ class _MinimizableTabBarState extends State<_MinimizableTabBar>
         unselectedItemTint: widget.unselectedItemColor,
         minimizeBehavior: widget.minimizeBehavior,
         hidden: widget.hidden,
+        prominentAction: widget.prominentAction,
       ),
     );
   }

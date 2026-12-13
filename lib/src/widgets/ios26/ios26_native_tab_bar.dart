@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import '../adaptive_bottom_navigation_bar.dart';
 import '../adaptive_scaffold.dart';
 
 /// Native iOS 26 tab bar using UITabBar platform view
@@ -19,6 +20,7 @@ class IOS26NativeTabBar extends StatefulWidget {
     this.minimizeBehavior = TabBarMinimizeBehavior.automatic,
     this.showNativeView = true,
     this.hidden = false,
+    this.prominentAction,
   });
 
   final List<AdaptiveNavigationDestination> destinations;
@@ -38,6 +40,11 @@ class IOS26NativeTabBar extends StatefulWidget {
   /// Tab bar minimize behavior (iOS 26+)
   /// Controls how the tab bar minimizes when scrolling
   final TabBarMinimizeBehavior minimizeBehavior;
+
+  /// A detached round button at the bar's trailing end. The native side
+  /// draws it with a `UITabBarController` on iOS 27+ only; pass null below
+  /// that (the plain `UITabBar` is built then, as without it).
+  final AdaptiveTabBarProminentAction? prominentAction;
 
   @override
   State<IOS26NativeTabBar> createState() => _IOS26NativeTabBarState();
@@ -67,6 +74,7 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
   List<int?>? _lastBadgeTextColors;
   TabBarMinimizeBehavior? _lastMinimizeBehavior;
   bool? _lastHidden;
+  Map<String, Object?>? _lastProminentArgs;
 
   bool get _isDark =>
       MediaQuery.platformBrightnessOf(context) == Brightness.dark;
@@ -190,6 +198,27 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
       )
       .toList();
 
+  /// What the native side needs to draw [IOS26NativeTabBar.prominentAction].
+  Map<String, Object?>? _prominentArgs() {
+    final action = widget.prominentAction;
+    if (action == null) return null;
+    return {
+      'icon': action.icon,
+      'label': action.label,
+      'style': action.style.name,
+      if (action.color != null) 'color': _colorToARGB(action.color!),
+    };
+  }
+
+  static bool _sameArgs(Map<String, Object?>? a, Map<String, Object?>? b) {
+    if (a == null || b == null) return a == b;
+    if (a.length != b.length) return false;
+    for (final entry in a.entries) {
+      if (b[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!kIsWeb && Platform.isIOS) {
@@ -232,6 +261,7 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
         'isDark': _isDark,
         'isRtl': _isRtl,
         'minimizeBehavior': widget.minimizeBehavior.index,
+        'prominentAction': ?_prominentArgs(),
         if (_effectiveTint != null) 'tint': _colorToARGB(_effectiveTint!),
         if (widget.unselectedItemTint != null)
           'unselectedItemTint': _colorToARGB(widget.unselectedItemTint!),
@@ -241,6 +271,10 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
 
       final platformView = widget.showNativeView
           ? UiKitView(
+              // With a prominent action the native side hosts a whole
+              // UITabBarController, so adding or removing it builds a new
+              // native view rather than reshaping the plain bar.
+              key: ValueKey<bool>(widget.prominentAction != null),
               viewType: 'adaptive_platform_ui/ios26_tab_bar',
               creationParams: creationParams,
               creationParamsCodec: const StandardMessageCodec(),
@@ -297,8 +331,10 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
   }
 
   void _onCreated(int id) {
+    _channel?.setMethodCallHandler(null);
     final ch = MethodChannel('adaptive_platform_ui/ios26_tab_bar_$id');
     _channel = ch;
+    _lastProminentArgs = _prominentArgs();
     ch.setMethodCallHandler(_onMethodCall);
     _lastIndex = null;
     _lastTint = _effectiveTint != null ? _colorToARGB(_effectiveTint!) : null;
@@ -326,6 +362,15 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
       if (idx != null) {
         widget.onTap(idx);
         _lastIndex = idx;
+      }
+    } else if (call.method == 'prominentActionPressed') {
+      widget.prominentAction?.onPressed();
+    } else if (call.method == 'intrinsicHeightChanged') {
+      // The UITabBarController lays its bar out once it is in a window;
+      // the platform view must be tall enough to hold all of it.
+      final h = ((call.arguments as Map?)?['height'] as num?)?.toDouble();
+      if (widget.height == null && h != null && h > 0 && mounted) {
+        setState(() => _intrinsicHeight = h);
       }
     }
     return null;
@@ -448,6 +493,15 @@ class _IOS26NativeTabBarState extends State<IOS26NativeTabBar> {
       });
       _lastMinimizeBehavior = widget.minimizeBehavior;
     }
+
+    // Prominent action update (same native view: label, icon or look).
+    final prominent = _prominentArgs();
+    if (prominent != null &&
+        _lastProminentArgs != null &&
+        !_sameArgs(prominent, _lastProminentArgs)) {
+      await ch.invokeMethod('setProminentAction', prominent);
+    }
+    _lastProminentArgs = prominent;
 
     // Hidden state update
     await _syncHiddenIfNeeded();

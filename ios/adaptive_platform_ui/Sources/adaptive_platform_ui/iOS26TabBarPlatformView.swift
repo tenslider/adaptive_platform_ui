@@ -1015,6 +1015,18 @@ class iOS26TabBarViewFactory: NSObject, FlutterPlatformViewFactory {
         viewIdentifier viewId: Int64,
         arguments args: Any?
     ) -> FlutterPlatformView {
+        // A prominent action needs iOS 27's UITabBarController; without one,
+        // or below iOS 27, the plain UITabBar is built as before.
+        if #available(iOS 27.0, *),
+           let dict = args as? [String: Any],
+           dict["prominentAction"] is [String: Any] {
+            return iOS27ProminentTabBarPlatformView(
+                frame: frame,
+                viewId: viewId,
+                args: dict,
+                messenger: messenger
+            )
+        }
         return iOS26TabBarPlatformView(
             frame: frame,
             viewId: viewId,

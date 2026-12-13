@@ -75,6 +75,10 @@ class PlatformInfo {
     return debugIOS26OrHigher ?? (isIOS && iOSVersion >= 26);
   }
 
+  /// Returns true if iOS version is 27 or higher: the native tab bar can
+  /// show a detached prominent action (`AdaptiveTabBarProminentAction`).
+  static bool isIOS27OrHigher() => isIOS26OrHigher() && iOSVersion >= 27;
+
   /// Returns true if iOS version is 18 or lower (pre-iOS 26)
   ///
   /// This is used to determine if legacy Cupertino widgets should be used.
